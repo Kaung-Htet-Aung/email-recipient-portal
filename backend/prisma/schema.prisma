@@ -1,42 +1,33 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "sqlserver"
   url      = env("DATABASE_URL")
+  schemas  = ["workflow", "employee"]
 }
+
+// ---------------------------------------------------------------------------
+// Email Recipient Portal (workflow schema)
+// ---------------------------------------------------------------------------
 
 model Application {
   id          String   @id @default(uuid())
-  code        String   @unique
-  name        String
+  name        String   @unique
   description String?
   status      String   @default("ACTIVE")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  credentials ApplicationCredential[]
-  emailLists  EmailList[]
+  emailLists EmailList[]
 
+  @@schema("workflow")
   @@map("applications")
 }
 
-model ApplicationCredential {
-  id            String      @id @default(uuid())
-  applicationId String
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  apiKey        String      @unique
-  name          String
-  description   String?
-  status        String      @default("ACTIVE")
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-
-  @@map("application_credentials")
-}
-
-model Department {
+model EmailDepartment {
   id          String   @id @default(uuid())
   code        String   @unique
   name        String
@@ -47,24 +38,26 @@ model Department {
 
   recipients EmailRecipient[]
 
+  @@schema("workflow")
   @@map("departments")
 }
 
 model EmailRecipient {
-  id           String      @id @default(uuid())
+  id           String          @id @default(uuid())
   employeeCode String
   name         String
   email        String
   departmentId String?
-  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  status       String      @default("ACTIVE")
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  department   EmailDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  status       String          @default("ACTIVE")
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   emailListRecipients EmailListRecipient[]
 
   @@unique([employeeCode])
   @@unique([email])
+  @@schema("workflow")
   @@map("email_recipients")
 }
 
@@ -82,51 +75,275 @@ model EmailList {
   recipients EmailListRecipient[]
 
   @@unique([applicationId, code])
+  @@schema("workflow")
   @@map("email_lists")
 }
 
 model EmailListRecipient {
-  id            String       @id @default(uuid())
+  id            String         @id @default(uuid())
   emailListId   String
-  emailList     EmailList    @relation(fields: [emailListId], references: [id], onDelete: Cascade)
+  emailList     EmailList      @relation(fields: [emailListId], references: [id], onDelete: Cascade)
   recipientId   String
   recipient     EmailRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
-  recipientType String       @default("TO")
+  recipientType String         @default("TO")
   role          String?
-  priority      Int          @default(0)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  priority      Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@unique([emailListId, recipientId])
+  @@schema("workflow")
   @@map("email_list_recipients")
 }
 
-model AdminUser {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  name      String
-  password  String
-  role      String   @default("VIEWER")
-  status    String   @default("ACTIVE")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  auditLogs AuditLog[]
-
-  @@map("admin_users")
-}
-
-model AuditLog {
-  id         String    @id @default(uuid())
-  userId     String?
-  user       AdminUser? @relation(fields: [userId], references: [id], onDelete: SetNull)
+model WorkflowAuditLog {
+  id         String   @id @default(uuid())
+  userId     Int?
   action     String
   entityType String
   entityId   String?
   oldValue   String?
   newValue   String?
   ipAddress  String?
-  createdAt  DateTime  @default(now())
+  createdAt  DateTime @default(now())
 
+  @@schema("workflow")
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Employee Master (employee schema)
+// ---------------------------------------------------------------------------
+
+model Employee {
+  id               Int                @id @default(autoincrement())
+  employeeCode     String             @unique @db.NVarChar(30)
+  name             String             @db.NVarChar(200)
+  email            String?            @unique @db.NVarChar(254)
+  phone            String?            @db.NVarChar(50)
+  address          String?            @db.NVarChar(500)
+  dateOfBirth      DateTime?          @db.Date
+  startWorkingDate DateTime?          @db.Date
+  endWorkingDate   DateTime?          @db.Date
+
+  department       Department         @relation(fields: [departmentId], references: [id], onDelete: NoAction)
+  departmentId     Int
+
+  position         Position?          @relation(fields: [positionId], references: [id], onDelete: NoAction)
+  positionId       Int?
+
+  jobGrade         JobGrade?          @relation(fields: [jobGradeId], references: [id], onDelete: NoAction)
+  jobGradeId       Int?
+
+  gender           Gender?            @relation(fields: [genderId], references: [id], onDelete: NoAction)
+  genderId         Int?
+
+  employeeType     EmployeeType?      @relation(fields: [employeeTypeId], references: [id], onDelete: NoAction)
+  employeeTypeId   Int?
+
+  employeeCategory EmployeeCategory?  @relation(fields: [employeeCategoryId], references: [id], onDelete: NoAction)
+  employeeCategoryId Int?
+
+  officeLocation   OfficeLocation?    @relation(fields: [officeLocationId], references: [id], onDelete: NoAction)
+  officeLocationId Int?
+
+  area             Area?              @relation(fields: [areaId], references: [id], onDelete: NoAction)
+  areaId           Int?
+
+  sectionHead      Employee?          @relation("SectionHeadRelation", fields: [sectionHeadId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sectionHeadId    Int?
+  reports          Employee[]         @relation("SectionHeadRelation")
+
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([name])
+  @@index([departmentId])
+  @@index([sectionHeadId])
+  @@schema("employee")
+  @@map("employees")
+}
+
+model Department {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("departments")
+}
+
+model Position {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("positions")
+}
+
+model JobGrade {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  level     Int?
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("job_grades")
+}
+
+model Gender {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(10)
+  name      String       @db.NVarChar(50)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("genders")
+}
+
+model EmployeeType {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("employee_types")
+}
+
+model EmployeeCategory {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("employee_categories")
+}
+
+model OfficeLocation {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  address   String?      @db.NVarChar(500)
+  area      String?      @db.NVarChar(30)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("office_locations")
+}
+
+model Area {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique @db.NVarChar(30)
+  name      String       @db.NVarChar(200)
+  status    String       @default("ACTIVE") @db.NVarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  employees Employee[]
+
+  @@schema("employee")
+  @@map("areas")
+}
+
+model AdminUser {
+  id           Int            @id @default(autoincrement())
+  email        String         @unique @db.NVarChar(254)
+  name         String         @db.NVarChar(100)
+  passwordHash String         @db.NVarChar(255)
+  role         String         @default("HR") @db.NVarChar(20)
+  status       String         @default("ACTIVE") @db.NVarChar(10)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  refreshTokens RefreshToken[]
+  appAccess    UserAppAccess[]
+
+  @@schema("employee")
+  @@map("admin_users")
+}
+
+model UserAppAccess {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appCode   String    @db.NVarChar(50)
+  role      String    @default("HR") @db.NVarChar(20)
+  isDefault Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([userId, appCode])
+  @@index([userId])
+  @@schema("employee")
+  @@map("user_app_access")
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int
+  tokenHash String    @unique @db.NVarChar(128)
+  expiresAt DateTime
+  revoked   Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@schema("employee")
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorType  String   @db.NVarChar(20)
+  actorName  String   @db.NVarChar(200)
+  action     String   @db.NVarChar(100)
+  entityType String   @db.NVarChar(50)
+  entityKey  String   @db.NVarChar(100)
+  beforeData String?  @db.NVarChar(Max)
+  afterData  String?  @db.NVarChar(Max)
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityKey])
+  @@index([action])
+  @@index([createdAt])
+  @@schema("employee")
+  @@map("audit_logs")
+}
+
+model ImportBatch {
+  id           Int      @id @default(autoincrement())
+  sourceFile   String   @db.NVarChar(300)
+  totalRows    Int
+  importedRows Int
+  failedRows   Int
+  errors       String?  @db.NVarChar(Max)
+  importedAt   DateTime @default(now())
+
+  @@schema("employee")
+  @@map("import_batches")
 }

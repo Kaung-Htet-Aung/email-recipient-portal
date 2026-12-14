@@ -3,7 +3,6 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -11,6 +10,7 @@ import { CreateEmailListDto } from './dto/create-email-list.dto';
 import { UpdateEmailListDto } from './dto/update-email-list.dto';
 import { AddRecipientDto } from './dto/add-recipient.dto';
 import { UpdateRecipientTypeDto } from './dto/update-recipient-type.dto';
+import { EMAIL_LIST_CODES, isEmailListCode } from './email-list-codes';
 import type { EmailListRecipient } from '@prisma/client';
 
 @Injectable()
@@ -50,27 +50,35 @@ export class EmailListsService {
         },
       },
     });
-    if (!list) throw new NotFoundException('Email list not found');
+    if (!list) throw new NotFoundException('Approver list not found');
     return list;
   }
 
-  async create(dto: CreateEmailListDto, userId?: string) {
+  async create(dto: CreateEmailListDto, userId?: number) {
     const app = await this.prisma.application.findUnique({
       where: { id: dto.applicationId },
     });
     if (!app) throw new NotFoundException('Application not found');
 
-    const existing = await this.prisma.emailList.findFirst({
-      where: { applicationId: dto.applicationId, code: dto.code.toUpperCase() },
-    });
-    if (existing) {
-      throw new ConflictException(
-        `Email list with code ${dto.code.toUpperCase()} already exists for this application`,
+    const code = dto.code.toUpperCase();
+    if (!isEmailListCode(code)) {
+      throw new BadRequestException(
+        `Code must be one of ${EMAIL_LIST_CODES.join(', ')}`,
       );
     }
 
+    const existing = await this.prisma.emailList.findFirst({
+      where: { applicationId: dto.applicationId, code },
+    });
+    if (existing) {
+      throw new ConflictException(
+        `Approver list with code ${code} already exists for this application`,
+      );
+    }
+
+    const name = dto.code.toUpperCase();
     const list = await this.prisma.emailList.create({
-      data: { ...dto, code: dto.code.toUpperCase() },
+      data: { ...dto, code, name },
     });
 
     await this.auditService.record({
@@ -81,7 +89,6 @@ export class EmailListsService {
       newValue: {
         applicationId: list.applicationId,
         code: list.code,
-        name: list.name,
         description: list.description,
       },
     });
@@ -89,26 +96,13 @@ export class EmailListsService {
     return list;
   }
 
-  async update(id: string, dto: UpdateEmailListDto, userId?: string) {
+  async update(id: string, dto: UpdateEmailListDto, userId?: number) {
     const list = await this.prisma.emailList.findUnique({ where: { id } });
-    if (!list) throw new NotFoundException('Email list not found');
-
-    if (dto.code && dto.code.toUpperCase() !== list.code) {
-      const existing = await this.prisma.emailList.findFirst({
-        where: { applicationId: list.applicationId, code: dto.code.toUpperCase() },
-      });
-      if (existing) {
-        throw new ConflictException(
-          `Email list with code ${dto.code.toUpperCase()} already exists for this application`,
-        );
-      }
-    }
+    if (!list) throw new NotFoundException('Approver list not found');
 
     const updated = await this.prisma.emailList.update({
       where: { id },
       data: {
-        code: dto.code ? dto.code.toUpperCase() : undefined,
-        name: dto.name,
         description: dto.description,
       },
     });
@@ -120,13 +114,11 @@ export class EmailListsService {
       entityId: id,
       oldValue: {
         code: list.code,
-        name: list.name,
         description: list.description,
         status: list.status,
       },
       newValue: {
         code: updated.code,
-        name: updated.name,
         description: updated.description,
         status: updated.status,
       },
@@ -135,9 +127,9 @@ export class EmailListsService {
     return updated;
   }
 
-  async remove(id: string, userId?: string) {
+  async remove(id: string, userId?: number) {
     const list = await this.prisma.emailList.findUnique({ where: { id } });
-    if (!list) throw new NotFoundException('Email list not found');
+    if (!list) throw new NotFoundException('Approver list not found');
 
     const removed = await this.prisma.emailList.delete({ where: { id } });
 
@@ -149,7 +141,6 @@ export class EmailListsService {
       oldValue: {
         applicationId: list.applicationId,
         code: list.code,
-        name: list.name,
         description: list.description,
         status: list.status,
       },
@@ -158,9 +149,9 @@ export class EmailListsService {
     return removed;
   }
 
-  async toggleStatus(id: string, userId?: string) {
+  async toggleStatus(id: string, userId?: number) {
     const list = await this.prisma.emailList.findUnique({ where: { id } });
-    if (!list) throw new NotFoundException('Email list not found');
+    if (!list) throw new NotFoundException('Approver list not found');
 
     const updated = await this.prisma.emailList.update({
       where: { id },
@@ -179,25 +170,25 @@ export class EmailListsService {
     return updated;
   }
 
-  async addRecipient(emailListId: string, dto: AddRecipientDto, userId?: string) {
+  async addRecipient(emailListId: string, dto: AddRecipientDto, userId?: number) {
     const list = await this.prisma.emailList.findUnique({
       where: { id: emailListId },
     });
-    if (!list) throw new NotFoundException('Email list not found');
+    if (!list) throw new NotFoundException('Approver list not found');
 
     const recipient = await this.prisma.emailRecipient.findUnique({
       where: { id: dto.recipientId },
     });
     if (!recipient) throw new NotFoundException('Recipient not found');
     if (recipient.status !== 'ACTIVE') {
-      throw new BadRequestException('Inactive recipients cannot be added to email lists');
+      throw new BadRequestException('Inactive recipients cannot be added to approver lists');
     }
 
     const existing = await this.prisma.emailListRecipient.findFirst({
       where: { emailListId, recipientId: dto.recipientId },
     });
     if (existing) {
-      throw new ConflictException('Recipient is already in this email list');
+      throw new ConflictException('Recipient is already in this approver list');
     }
 
     const anchorId = dto.beforeRecipientId ?? dto.afterRecipientId;
@@ -211,7 +202,7 @@ export class EmailListsService {
         where: { id: anchorId, emailListId },
       });
       if (!anchor) {
-        throw new NotFoundException('Position recipient not found in this email list');
+        throw new NotFoundException('Position recipient not found in this approver list');
       }
 
       const memberships = await this.prisma.emailListRecipient.findMany({
@@ -306,12 +297,12 @@ export class EmailListsService {
     return membership;
   }
 
-  async removeRecipient(emailListId: string, recipientId: string, userId?: string) {
+  async removeRecipient(emailListId: string, recipientId: string, userId?: number) {
     const membership = await this.prisma.emailListRecipient.findFirst({
       where: { emailListId, recipientId },
       include: { recipient: true },
     });
-    if (!membership) throw new NotFoundException('Recipient not found in this email list');
+    if (!membership) throw new NotFoundException('Recipient not found in this approver list');
 
     const removed = await this.prisma.emailListRecipient.delete({
       where: { id: membership.id },
@@ -338,13 +329,13 @@ export class EmailListsService {
     emailListId: string,
     recipientId: string,
     dto: UpdateRecipientTypeDto,
-    userId?: string,
+    userId?: number,
   ) {
     const membership = await this.prisma.emailListRecipient.findFirst({
       where: { emailListId, recipientId },
       include: { recipient: true },
     });
-    if (!membership) throw new NotFoundException('Recipient not found in this email list');
+    if (!membership) throw new NotFoundException('Recipient not found in this approver list');
 
     const anchorId = dto.beforeRecipientId ?? dto.afterRecipientId;
 
@@ -360,7 +351,7 @@ export class EmailListsService {
         where: { id: anchorId, emailListId },
       });
       if (!anchor) {
-        throw new NotFoundException('Position recipient not found in this email list');
+        throw new NotFoundException('Position recipient not found in this approver list');
       }
 
       const memberships = await this.prisma.emailListRecipient.findMany({
@@ -430,52 +421,4 @@ export class EmailListsService {
     return updated;
   }
 
-  async getByApplicationAndCode(applicationCode: string, listCode: string) {
-    const app = await this.prisma.application.findUnique({
-      where: { code: applicationCode },
-    });
-    if (!app) throw new NotFoundException('Application not found');
-
-    const list = await this.prisma.emailList.findUnique({
-      where: {
-        applicationId_code: {
-          applicationId: app.id,
-          code: listCode,
-        },
-      },
-    });
-    if (!list) throw new NotFoundException('Email list not found');
-    if (list.status !== 'ACTIVE') {
-      throw new NotFoundException('Email list not found');
-    }
-
-    const memberships = await this.prisma.emailListRecipient.findMany({
-      where: { emailListId: list.id },
-      include: { recipient: true },
-      orderBy: [{ recipientType: 'desc' }, { priority: 'asc' }],
-    });
-
-    const recipients = memberships
-      .filter((m) => m.recipient.status === 'ACTIVE')
-      .map((m) => ({
-        name: m.recipient.name,
-        email: m.recipient.email,
-        type: m.recipientType,
-        role: m.role,
-        priority: m.priority,
-      }));
-
-    return {
-      application: app.code,
-      list: list.code,
-      recipients,
-    };
-  }
-
-  async getIntegrationList(applicationCode: string, listCode: string, requestingAppCode: string) {
-    if (applicationCode !== requestingAppCode) {
-      throw new ForbiddenException('Application is not allowed to access this email list');
-    }
-    return this.getByApplicationAndCode(applicationCode, listCode);
-  }
 }

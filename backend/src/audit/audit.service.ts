@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
+﻿import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface AuditRecord {
-  userId?: string;
+  userId?: number;
   action: string;
   entityType: string;
   entityId?: string;
@@ -13,22 +13,31 @@ export interface AuditRecord {
 
 @Injectable()
 export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
   constructor(private prisma: PrismaService) {}
 
   async record(record: AuditRecord) {
-    return this.prisma.auditLog.create({
-      data: {
-        userId: record.userId,
-        action: record.action,
-        entityType: record.entityType,
-        entityId: record.entityId,
-        oldValue:
-          record.oldValue !== undefined ? JSON.stringify(record.oldValue) : null,
-        newValue:
-          record.newValue !== undefined ? JSON.stringify(record.newValue) : null,
-        ipAddress: record.ipAddress,
-      },
-    });
+    try {
+      return await this.prisma.workflowAuditLog.create({
+        data: {
+          userId: record.userId,
+          action: record.action,
+          entityType: record.entityType,
+          entityId: record.entityId,
+          oldValue:
+            record.oldValue !== undefined ? JSON.stringify(record.oldValue) : null,
+          newValue:
+            record.newValue !== undefined ? JSON.stringify(record.newValue) : null,
+          ipAddress: record.ipAddress,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Audit log write failed (non-fatal): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   private parseLog(log: any) {
@@ -71,14 +80,13 @@ export class AuditService {
     if (action) where.action = action;
 
     const [logs, total] = await Promise.all([
-      this.prisma.auditLog.findMany({
+      this.prisma.workflowAuditLog.findMany({
         where,
-        include: { user: { select: { name: true, email: true } } },
         skip: (page - 1) * limit,
         take: limit,
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.auditLog.count({ where }),
+      this.prisma.workflowAuditLog.count({ where }),
     ]);
 
     return {
@@ -91,9 +99,8 @@ export class AuditService {
 
   async findOne(id: string) {
     return this.parseLog(
-      await this.prisma.auditLog.findUnique({
+      await this.prisma.workflowAuditLog.findUnique({
         where: { id },
-        include: { user: { select: { name: true, email: true } } },
       }),
     );
   }

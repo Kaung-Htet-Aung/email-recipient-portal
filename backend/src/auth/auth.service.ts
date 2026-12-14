@@ -1,82 +1,146 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuditService } from '../audit/audit.service';
+import { sha256Hex, generateToken } from '../common/crypto/hash';
+import { durationToMs, isAfterNow } from '../common/utils/time';
+import { LoginDto } from './dto/login.dto';
+
+export interface UserAppAccessSummary {
+  appCode: string;
+  role: string;
+  isDefault: boolean;
+}
+
+export interface AuthUserSummary {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  status: string;
+  apps: UserAppAccessSummary[];
+  defaultApp: string | null;
+}
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUserSummary;
+  expiresIn: number;
+}
+
+type UserWithAccess = {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  status: string;
+  appAccess: { appCode: string; role: string; isDefault: boolean }[];
+};
 
 @Injectable()
 export class AuthService {
   constructor(
-    private prisma: PrismaService,
-    private jwtService: JwtService,
-    private auditService: AuditService,
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
   ) {}
 
-  async login(email: string, password: string) {
-    const user = await this.prisma.adminUser.findUnique({
-      where: { email },
-    });
+  private refreshTtlMs(): number {
+    const ms = durationToMs(process.env.JWT_REFRESH_TTL ?? '7d');
+    return ms > 0 ? ms : 7 * 24 * 60 * 60 * 1000;
+  }
 
-    if (!user || user.status !== 'ACTIVE') {
-      throw new UnauthorizedException('Invalid credentials');
-    }
+  private accessTtlMs(): number {
+    const ms = durationToMs(process.env.JWT_ACCESS_TTL ?? '30m');
+    return ms > 0 ? ms : 30 * 60 * 1000;
+  }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    try {
-      await this.auditService.record({
-        userId: user.id,
-        action: 'LOGIN',
-        entityType: 'AdminUser',
-        entityId: user.id,
-      });
-    } catch (e) {
-      console.error('Failed to record login audit:', e);
-    }
-
-    const payload = { sub: user.id, email: user.email, role: user.role };
-    const token = this.jwtService.sign(payload);
-
+  private userSummary(user: UserWithAccess): AuthUserSummary {
+    const apps = user.appAccess.map((access) => ({
+      appCode: access.appCode,
+      role: access.role,
+      isDefault: access.isDefault,
+    }));
     return {
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      status: user.status,
+      apps,
+      defaultApp: apps.find((app) => app.isDefault)?.appCode ?? apps[0]?.appCode ?? null,
     };
   }
 
-  async validateAdminUser(userId: string) {
-    const user = await this.prisma.adminUser.findUnique({
-      where: { id: userId },
+  private async issueTokenPair(user: UserWithAccess): Promise<TokenPair> {
+    const accessToken = await this.jwtService.signAsync({
+      sub: user.id,
+      email: user.email,
+      role: user.role,
     });
 
-    if (!user || user.status !== 'ACTIVE') {
-      throw new UnauthorizedException('User not found or inactive');
-    }
+    const refreshToken = generateToken();
+    const refreshHash = sha256Hex(refreshToken);
+    const expiresAt = new Date(Date.now() + this.refreshTtlMs());
 
-    return user;
+    await this.prisma.refreshToken.create({
+      data: { userId: user.id, tokenHash: refreshHash, expiresAt },
+    });
+
+    return {
+      accessToken,
+      refreshToken,
+      user: this.userSummary(user),
+      expiresIn: this.accessTtlMs(),
+    };
   }
 
-  async validateApiKey(apiKey: string) {
-    const credential = await this.prisma.applicationCredential.findUnique({
-      where: { apiKey },
-      include: { application: true },
+  async login(dto: LoginDto): Promise<TokenPair> {
+    const user = await this.prisma.adminUser.findUnique({
+      where: { email: dto.email },
+      include: { appAccess: true },
     });
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    const valid = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!valid || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    if (user.appAccess.length === 0) {
+      throw new UnauthorizedException('No application access assigned');
+    }
+    return this.issueTokenPair(user);
+  }
 
-    if (!credential || credential.status !== 'ACTIVE') {
-      throw new UnauthorizedException('Invalid API key');
+  async refresh(refreshToken: string): Promise<TokenPair> {
+    const hash = sha256Hex(refreshToken);
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hash },
+      include: { user: { include: { appAccess: true } } },
+    });
+    if (
+      !stored ||
+      stored.revoked ||
+      !isAfterNow(stored.expiresAt) ||
+      stored.user.status !== 'ACTIVE' ||
+      stored.user.appAccess.length === 0
+    ) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    if (credential.application.status !== 'ACTIVE') {
-      throw new UnauthorizedException('Application is inactive');
-    }
+    await this.prisma.refreshToken.update({
+      where: { id: stored.id },
+      data: { revoked: true },
+    });
+    return this.issueTokenPair(stored.user);
+  }
 
-    return credential;
+  async logout(refreshToken: string): Promise<void> {
+    const hash = sha256Hex(refreshToken);
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash: hash, revoked: false },
+      data: { revoked: true },
+    });
   }
 }

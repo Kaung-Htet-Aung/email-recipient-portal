@@ -1,11 +1,11 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+﻿import { Controller, Get } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { DashboardService } from './dashboard.service';
-import { AdminGuard } from '../auth/guards/admin.guard';
+import { RequireApp } from '../common/decorators/require-app.decorator';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
-@UseGuards(AdminGuard)
+@RequireApp('EMAIL_PORTAL')
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}

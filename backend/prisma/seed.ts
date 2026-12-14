@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
+import { appAccessForUserRole } from '../src/common/constants/app-access';
 
 const prisma = new PrismaClient();
 
@@ -9,26 +10,24 @@ async function main() {
   // --- Applications ---
   const apps = await Promise.all([
     prisma.application.upsert({
-      where: { code: 'MEDICAL' },
+      where: { name: 'Medical Benefit Application' },
       update: {},
       create: {
-        code: 'MEDICAL',
         name: 'Medical Benefit Application',
         description: 'Handles medical benefit requests and claims',
       },
     }),
     prisma.application.upsert({
-      where: { code: 'HR' },
+      where: { name: 'Human Resources Application' },
       update: {},
       create: {
-        code: 'HR',
         name: 'Human Resources Application',
         description: 'Handles HR processes and notifications',
       },
     }),
   ]);
 
-  console.log(`Created applications: ${apps.map((a) => a.code).join(', ')}`);
+  console.log(`Created applications: ${apps.map((a) => a.name).join(', ')}`);
 
   // --- Departments ---
   const departments = await Promise.all([
@@ -96,41 +95,29 @@ async function main() {
   console.log(`Created recipients: ${recipients.length}`);
 
   // --- Email Lists ---
-  const medicalApp = await prisma.application.findUnique({ where: { code: 'MEDICAL' } });
-  const hrApp = await prisma.application.findUnique({ where: { code: 'HR' } });
-
-  const getRecipient = (email: string) => recipients.find((r) => r.email === email);
+  const medicalApp = await prisma.application.findUnique({ where: { name: 'Medical Benefit Application' } });
+  const hrApp = await prisma.application.findUnique({ where: { name: 'Human Resources Application' } });
 
   const listData = [
     {
       applicationId: medicalApp!.id,
-      code: 'MEDICAL_REQUEST_DOCTOR',
-      name: 'Medical Request Doctor',
-      description: 'Doctor who reviews medical benefit requests',
+      code: 'REQUEST_APPROVERS',
+      description: 'Request approvers for this application',
     },
     {
       applicationId: medicalApp!.id,
-      code: 'MEDICAL_CLAIM_APPROVERS',
-      name: 'Medical Claim Approvers',
-      description: 'Approvers for medical claims',
+      code: 'CLAIM_APPROVERS',
+      description: 'Claim approvers for this application',
     },
     {
       applicationId: hrApp!.id,
-      code: 'HR_LEAVE_APPROVERS',
-      name: 'HR Leave Approvers',
-      description: 'HR recipients for leave approvals',
+      code: 'REQUEST_APPROVERS',
+      description: 'Request approvers for this application',
     },
     {
       applicationId: hrApp!.id,
-      code: 'HR_RECRUITMENT_APPROVERS',
-      name: 'HR Recruitment Approvers',
-      description: 'HR recipients for recruitment approvals',
-    },
-    {
-      applicationId: hrApp!.id,
-      code: 'HR_PAYROLL',
-      name: 'HR Payroll',
-      description: 'HR payroll recipients',
+      code: 'CLAIM_APPROVERS',
+      description: 'Claim approvers for this application',
     },
   ];
 
@@ -148,142 +135,8 @@ async function main() {
 
   console.log(`Created email lists: ${lists.length}`);
 
-  // --- List membership ---
-  const membership = [
-    // MEDICAL_REQUEST_DOCTOR: Dr. Aung (TO)
-    {
-      listCode: 'MEDICAL_REQUEST_DOCTOR',
-      email: 'doctor@company.com',
-      recipientType: 'TO',
-      priority: 0,
-    },
-    // MEDICAL_CLAIM_APPROVERS: Finance, HR, HOD, Manager (TO)
-    {
-      listCode: 'MEDICAL_CLAIM_APPROVERS',
-      email: 'finance@company.com',
-      recipientType: 'TO',
-      priority: 0,
-    },
-    {
-      listCode: 'MEDICAL_CLAIM_APPROVERS',
-      email: 'hr@company.com',
-      recipientType: 'TO',
-      priority: 1,
-    },
-    {
-      listCode: 'MEDICAL_CLAIM_APPROVERS',
-      email: 'hod@company.com',
-      recipientType: 'TO',
-      priority: 2,
-    },
-    {
-      listCode: 'MEDICAL_CLAIM_APPROVERS',
-      email: 'manager@company.com',
-      recipientType: 'TO',
-      priority: 3,
-    },
-    {
-      listCode: 'MEDICAL_CLAIM_APPROVERS',
-      email: 'audit@company.com',
-      recipientType: 'BCC',
-      priority: 0,
-    },
-    // HR_LEAVE_APPROVERS
-    {
-      listCode: 'HR_LEAVE_APPROVERS',
-      email: 'hr@company.com',
-      recipientType: 'TO',
-      priority: 0,
-    },
-    {
-      listCode: 'HR_LEAVE_APPROVERS',
-      email: 'leave-approver@company.com',
-      recipientType: 'CC',
-      priority: 0,
-    },
-    // HR_RECRUITMENT_APPROVERS
-    {
-      listCode: 'HR_RECRUITMENT_APPROVERS',
-      email: 'hr@company.com',
-      recipientType: 'TO',
-      priority: 0,
-    },
-    {
-      listCode: 'HR_RECRUITMENT_APPROVERS',
-      email: 'manager@company.com',
-      recipientType: 'CC',
-      priority: 0,
-    },
-    // HR_PAYROLL
-    {
-      listCode: 'HR_PAYROLL',
-      email: 'payroll@company.com',
-      recipientType: 'TO',
-      priority: 0,
-    },
-    {
-      listCode: 'HR_PAYROLL',
-      email: 'finance@company.com',
-      recipientType: 'CC',
-      priority: 0,
-    },
-  ];
-
-  let membershipCount = 0;
-  for (const m of membership) {
-    const list = await prisma.emailList.findFirst({
-      where: { code: m.listCode },
-    });
-    const recipient = getRecipient(m.email) as any;
-    if (!list || !recipient) continue;
-
-    const existing = await prisma.emailListRecipient.findFirst({
-      where: { emailListId: list.id, recipientId: recipient.id },
-    });
-    if (existing) continue;
-
-    await prisma.emailListRecipient.create({
-      data: {
-        emailListId: list.id,
-        recipientId: recipient.id,
-        recipientType: m.recipientType as any,
-        priority: m.priority,
-      },
-    });
-    membershipCount++;
-  }
-
-  console.log(`Created list memberships: ${membershipCount}`);
-
-  // --- Application Credentials ---
-  const credentials = [
-    { appCode: 'MEDICAL', name: 'MEDICAL_APP_PRIMARY' },
-    { appCode: 'HR', name: 'HR_APP_PRIMARY' },
-  ];
-
-  for (const c of credentials) {
-    const app = await prisma.application.findUnique({ where: { code: c.appCode } });
-    if (!app) continue;
-
-    const existing = await prisma.applicationCredential.findFirst({
-      where: { applicationId: app.id, name: c.name },
-    });
-    if (existing) continue;
-
-    await prisma.applicationCredential.create({
-      data: {
-        applicationId: app.id,
-        name: c.name,
-        description: `Primary API credential for ${c.appCode}`,
-        apiKey: `erp_${Buffer.from(c.appCode + '_' + Date.now()).toString('base64url')}${c.appCode.toLowerCase()}_sample`,
-      },
-    });
-  }
-
-  console.log('Created application credentials');
-
   // --- Default Admin User ---
-  const adminEmail = 'admin@portal.com';
+  const adminEmail = 'admin@mis.com';
   const existingAdmin = await prisma.adminUser.findUnique({ where: { email: adminEmail } });
   if (!existingAdmin) {
     const hashedPassword = await bcrypt.hash('Admin@123', 10);
@@ -291,11 +144,14 @@ async function main() {
       data: {
         email: adminEmail,
         name: 'Administrator',
-        password: hashedPassword,
+        passwordHash: hashedPassword,
         role: 'ADMIN',
+        appAccess: {
+          create: appAccessForUserRole('ADMIN'),
+        },
       },
     });
-    console.log('Created default admin user: admin@portal.com / Admin@123');
+    console.log('Created default admin user: admin@mis.com / Admin@123');
   }
 
   console.log('Seeding complete.');

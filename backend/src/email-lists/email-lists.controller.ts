@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -8,8 +8,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
-  Request,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -23,12 +21,13 @@ import { CreateEmailListDto } from './dto/create-email-list.dto';
 import { UpdateEmailListDto } from './dto/update-email-list.dto';
 import { AddRecipientDto } from './dto/add-recipient.dto';
 import { UpdateRecipientTypeDto } from './dto/update-recipient-type.dto';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { AuthenticatedRequest } from '../common/types/request.types';
+import { RequireApp } from '../common/decorators/require-app.decorator';
+import { PrincipalUser } from '../common/decorators/principal.decorator';
+import { Principal } from '../common/interfaces/principal';
 
 @ApiTags('Email Lists')
 @ApiBearerAuth()
-@UseGuards(AdminGuard)
+@RequireApp('EMAIL_PORTAL')
 @Controller('email-lists')
 export class EmailListsController {
   constructor(private readonly emailListsService: EmailListsService) {}
@@ -49,36 +48,50 @@ export class EmailListsController {
 
   @Post()
   @ApiOperation({ summary: 'Create an email list' })
-  create(@Body() dto: CreateEmailListDto, @Request() req: AuthenticatedRequest) {
-    return this.emailListsService.create(dto, req.user.id);
+  create(
+    @Body() dto: CreateEmailListDto,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.emailListsService.create(dto, principal.id);
   }
 
   @Put(':id')
   @ApiOperation({ summary: 'Update an email list' })
   @ApiParam({ name: 'id', type: String })
-  update(@Param('id') id: string, @Body() dto: UpdateEmailListDto, @Request() req: AuthenticatedRequest) {
-    return this.emailListsService.update(id, dto, req.user.id);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateEmailListDto,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.emailListsService.update(id, dto, principal.id);
   }
 
   @Patch(':id/toggle-status')
   @ApiOperation({ summary: 'Toggle email list status' })
   @ApiParam({ name: 'id', type: String })
-  toggleStatus(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.emailListsService.toggleStatus(id, req.user.id);
+  toggleStatus(
+    @Param('id') id: string,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.emailListsService.toggleStatus(id, principal.id);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete an email list' })
   @ApiParam({ name: 'id', type: String })
-  remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.emailListsService.remove(id, req.user.id);
+  remove(@Param('id') id: string, @PrincipalUser() principal: Principal) {
+    return this.emailListsService.remove(id, principal.id);
   }
 
   @Post(':id/recipients')
   @ApiOperation({ summary: 'Add a recipient to an email list' })
   @ApiParam({ name: 'id', type: String })
-  addRecipient(@Param('id') id: string, @Body() dto: AddRecipientDto, @Request() req: AuthenticatedRequest) {
-    return this.emailListsService.addRecipient(id, dto, req.user.id);
+  addRecipient(
+    @Param('id') id: string,
+    @Body() dto: AddRecipientDto,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.emailListsService.addRecipient(id, dto, principal.id);
   }
 
   @Delete(':id/recipients/:recipientId')
@@ -88,9 +101,13 @@ export class EmailListsController {
   removeRecipient(
     @Param('id') id: string,
     @Param('recipientId') recipientId: string,
-    @Request() req: AuthenticatedRequest,
+    @PrincipalUser() principal: Principal,
   ) {
-    return this.emailListsService.removeRecipient(id, recipientId, req.user.id);
+    return this.emailListsService.removeRecipient(
+      id,
+      recipientId,
+      principal.id,
+    );
   }
 
   @Patch(':id/recipients/:recipientId')
@@ -101,8 +118,13 @@ export class EmailListsController {
     @Param('id') id: string,
     @Param('recipientId') recipientId: string,
     @Body() dto: UpdateRecipientTypeDto,
-    @Request() req: AuthenticatedRequest,
+    @PrincipalUser() principal: Principal,
   ) {
-    return this.emailListsService.updateRecipientType(id, recipientId, dto, req.user.id);
+    return this.emailListsService.updateRecipientType(
+      id,
+      recipientId,
+      dto,
+      principal.id,
+    );
   }
 }

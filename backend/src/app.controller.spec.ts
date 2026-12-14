@@ -17,7 +17,7 @@ describe('AppController', () => {
   describe('root', () => {
     it('should return service info', () => {
       const info = appController.getInfo();
-      expect(info.name).toContain('Email Recipient Portal');
+      expect(info.name).toContain('Document Management System');
     });
 
     it('should return health status', () => {

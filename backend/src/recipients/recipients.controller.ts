@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -8,20 +8,19 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
-  Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { RecipientsService } from './recipients.service';
 import { CreateRecipientDto } from './dto/create-recipient.dto';
 import { UpdateRecipientDto } from './dto/update-recipient.dto';
 import { QueryRecipientDto } from './dto/query-recipient.dto';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { AuthenticatedRequest } from '../common/types/request.types';
+import { RequireApp } from '../common/decorators/require-app.decorator';
+import { PrincipalUser } from '../common/decorators/principal.decorator';
+import { Principal } from '../common/interfaces/principal';
 
 @ApiTags('Recipients')
 @ApiBearerAuth()
-@UseGuards(AdminGuard)
+@RequireApp('EMAIL_PORTAL')
 @Controller('recipients')
 export class RecipientsController {
   constructor(private readonly recipientsService: RecipientsService) {}
@@ -41,28 +40,38 @@ export class RecipientsController {
 
   @Post()
   @ApiOperation({ summary: 'Create a recipient' })
-  create(@Body() dto: CreateRecipientDto, @Request() req: AuthenticatedRequest) {
-    return this.recipientsService.create(dto, req.user.id);
+  create(
+    @Body() dto: CreateRecipientDto,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.recipientsService.create(dto, principal.id);
   }
 
   @Put(':id')
   @ApiOperation({ summary: 'Update a recipient' })
   @ApiParam({ name: 'id', type: String })
-  update(@Param('id') id: string, @Body() dto: UpdateRecipientDto, @Request() req: AuthenticatedRequest) {
-    return this.recipientsService.update(id, dto, req.user.id);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateRecipientDto,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.recipientsService.update(id, dto, principal.id);
   }
 
   @Patch(':id/toggle-status')
   @ApiOperation({ summary: 'Toggle recipient status' })
   @ApiParam({ name: 'id', type: String })
-  toggleStatus(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.recipientsService.toggleStatus(id, req.user.id);
+  toggleStatus(
+    @Param('id') id: string,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.recipientsService.toggleStatus(id, principal.id);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a recipient' })
   @ApiParam({ name: 'id', type: String })
-  remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.recipientsService.remove(id, req.user.id);
+  remove(@Param('id') id: string, @PrincipalUser() principal: Principal) {
+    return this.recipientsService.remove(id, principal.id);
   }
 }

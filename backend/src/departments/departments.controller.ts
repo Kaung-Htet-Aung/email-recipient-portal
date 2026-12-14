@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Post,
@@ -6,19 +6,18 @@ import {
   Patch,
   Body,
   Param,
-  Request,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { DepartmentsService } from './departments.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
-import { AdminGuard } from '../auth/guards/admin.guard';
-import { AuthenticatedRequest } from '../common/types/request.types';
+import { RequireApp } from '../common/decorators/require-app.decorator';
+import { PrincipalUser } from '../common/decorators/principal.decorator';
+import { Principal } from '../common/interfaces/principal';
 
 @ApiTags('Departments')
 @ApiBearerAuth()
-@UseGuards(AdminGuard)
+@RequireApp('EMAIL_PORTAL')
 @Controller('departments')
 export class DepartmentsController {
   constructor(private readonly departmentsService: DepartmentsService) {}
@@ -38,8 +37,11 @@ export class DepartmentsController {
 
   @Post()
   @ApiOperation({ summary: 'Create a department' })
-  create(@Body() dto: CreateDepartmentDto, @Request() req: AuthenticatedRequest) {
-    return this.departmentsService.create(dto, req.user.id);
+  create(
+    @Body() dto: CreateDepartmentDto,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.departmentsService.create(dto, principal.id);
   }
 
   @Put(':id')
@@ -48,15 +50,18 @@ export class DepartmentsController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateDepartmentDto,
-    @Request() req: AuthenticatedRequest,
+    @PrincipalUser() principal: Principal,
   ) {
-    return this.departmentsService.update(id, dto, req.user.id);
+    return this.departmentsService.update(id, dto, principal.id);
   }
 
   @Patch(':id/toggle-status')
   @ApiOperation({ summary: 'Toggle department status' })
   @ApiParam({ name: 'id', type: String })
-  toggleStatus(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.departmentsService.toggleStatus(id, req.user.id);
+  toggleStatus(
+    @Param('id') id: string,
+    @PrincipalUser() principal: Principal,
+  ) {
+    return this.departmentsService.toggleStatus(id, principal.id);
   }
 }

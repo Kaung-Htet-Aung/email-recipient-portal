@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateRecipientDto {
@@ -14,11 +14,6 @@ export class CreateRecipientDto {
   @IsString()
   @IsNotEmpty()
   name: string;
-
-  @ApiProperty({ example: 'doctor@company.com' })
-  @IsEmail()
-  @IsNotEmpty()
-  email: string;
 
   @ApiPropertyOptional({ example: 'uuid' })
   @IsString()

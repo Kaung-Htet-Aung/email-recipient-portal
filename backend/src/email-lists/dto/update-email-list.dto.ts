@@ -7,17 +7,7 @@ export class UpdateEmailListDto {
   @IsOptional()
   applicationId?: string;
 
-  @ApiPropertyOptional({ example: 'MEDICAL_CLAIM_APPROVERS' })
-  @IsString()
-  @IsOptional()
-  code?: string;
-
-  @ApiPropertyOptional({ example: 'Medical Claim Approvers' })
-  @IsString()
-  @IsOptional()
-  name?: string;
-
-  @ApiPropertyOptional({ example: 'Recipients who approve medical claims' })
+  @ApiPropertyOptional({ example: 'Recipients who approve requests' })
   @IsString()
   @IsOptional()
   description?: string;

@@ -6,6 +6,15 @@
       "command": ["npx", "-y", "@playwright/mcp@latest"],
       "enabled": true
     },
+    "excel": {
+           
+            "command": ["/c", "npx", "--yes", "@negokaz/excel-mcp-server"],
+            "env": {
+                "EXCEL_MCP_PAGING_CELLS_LIMIT": "4000"
+            },
+            "type":"local"
+        }
+    ,
     "github": {
       "type": "local",
       "command": ["gh", "mcp", "github"],

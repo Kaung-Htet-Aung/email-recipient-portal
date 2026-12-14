@@ -4,9 +4,9 @@ import { Injectable } from '@nestjs/common';
 export class AppService {
   getInfo() {
     return {
-      name: 'Email Recipient Portal API',
+      name: 'Document Management System API',
       description:
-        'Centralized management and secure retrieval of email recipients for multiple applications.',
+        'Email Recipient Portal and Employee Master with unified authentication and per-user application access.',
       version: '1.0.0',
       docs: '/api/docs',
     };

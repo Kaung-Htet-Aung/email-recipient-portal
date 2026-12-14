@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+﻿import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
@@ -12,7 +12,7 @@ export class DepartmentsService {
   ) {}
 
   async findAll() {
-    return this.prisma.department.findMany({
+    return this.prisma.emailDepartment.findMany({
       include: {
         _count: { select: { recipients: true } },
       },
@@ -21,7 +21,7 @@ export class DepartmentsService {
   }
 
   async findOne(id: string) {
-    const dept = await this.prisma.department.findUnique({
+    const dept = await this.prisma.emailDepartment.findUnique({
       where: { id },
       include: { recipients: true },
     });
@@ -29,8 +29,8 @@ export class DepartmentsService {
     return dept;
   }
 
-  async create(dto: CreateDepartmentDto, userId?: string) {
-    const existing = await this.prisma.department.findUnique({
+  async create(dto: CreateDepartmentDto, userId?: number) {
+    const existing = await this.prisma.emailDepartment.findUnique({
       where: { code: dto.code.toUpperCase() },
     });
     if (existing) {
@@ -38,7 +38,7 @@ export class DepartmentsService {
         `Department with code ${dto.code.toUpperCase()} already exists`,
       );
     }
-    const department = await this.prisma.department.create({
+    const department = await this.prisma.emailDepartment.create({
       data: { ...dto, code: dto.code.toUpperCase() },
     });
 
@@ -57,12 +57,12 @@ export class DepartmentsService {
     return department;
   }
 
-  async update(id: string, dto: UpdateDepartmentDto, userId?: string) {
-    const dept = await this.prisma.department.findUnique({ where: { id } });
+  async update(id: string, dto: UpdateDepartmentDto, userId?: number) {
+    const dept = await this.prisma.emailDepartment.findUnique({ where: { id } });
     if (!dept) throw new NotFoundException('Department not found');
 
     if (dto.code && dto.code.toUpperCase() !== dept.code) {
-      const existing = await this.prisma.department.findUnique({
+      const existing = await this.prisma.emailDepartment.findUnique({
         where: { code: dto.code.toUpperCase() },
       });
       if (existing) {
@@ -72,7 +72,7 @@ export class DepartmentsService {
       }
     }
 
-    const updated = await this.prisma.department.update({
+    const updated = await this.prisma.emailDepartment.update({
       where: { id },
       data: {
         ...dto,
@@ -102,10 +102,10 @@ export class DepartmentsService {
     return updated;
   }
 
-  async toggleStatus(id: string, userId?: string) {
-    const dept = await this.prisma.department.findUnique({ where: { id } });
+  async toggleStatus(id: string, userId?: number) {
+    const dept = await this.prisma.emailDepartment.findUnique({ where: { id } });
     if (!dept) throw new NotFoundException('Department not found');
-    const updated = await this.prisma.department.update({
+    const updated = await this.prisma.emailDepartment.update({
       where: { id },
       data: { status: dept.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' },
     });

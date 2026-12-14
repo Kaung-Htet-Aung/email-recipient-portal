@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+﻿import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -11,7 +11,7 @@ export class DashboardService {
         this.prisma.application.count(),
         this.prisma.emailList.count(),
         this.prisma.emailRecipient.count(),
-        this.prisma.department.count(),
+        this.prisma.emailDepartment.count(),
       ]);
 
     const [activeLists, inactiveLists] = await Promise.all([
@@ -25,10 +25,9 @@ export class DashboardService {
     ]);
 
     const [recentAuditLogs, recentLists, recentRecipients] = await Promise.all([
-      this.prisma.auditLog.findMany({
+      this.prisma.workflowAuditLog.findMany({
         take: 5,
         orderBy: { createdAt: 'desc' },
-        include: { user: { select: { name: true, email: true } } },
       }),
       this.prisma.emailList.findMany({
         take: 5,

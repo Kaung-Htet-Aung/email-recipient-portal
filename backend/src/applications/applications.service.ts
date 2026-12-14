@@ -1,4 +1,4 @@
-import {
+﻿import {
   Injectable,
   ConflictException,
   NotFoundException,
@@ -18,7 +18,7 @@ export class ApplicationsService {
   async findAll() {
     return this.prisma.application.findMany({
       include: {
-        _count: { select: { emailLists: true, credentials: true } },
+        _count: { select: { emailLists: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -33,38 +33,27 @@ export class ApplicationsService {
             _count: { select: { recipients: true } },
           },
         },
-        credentials: true,
-        _count: { select: { emailLists: true, credentials: true } },
+        _count: { select: { emailLists: true } },
       },
     });
 
     if (!app) throw new NotFoundException('Application not found');
-    return {
-      ...app,
-      credentials: app.credentials.map(({ apiKey: _apiKey, ...credential }) => credential),
-    };
+    return app;
   }
 
-  async findByCode(code: string) {
-    return this.prisma.application.findUnique({ where: { code } });
-  }
-
-  async create(dto: CreateApplicationDto, userId?: string) {
+  async create(dto: CreateApplicationDto, userId?: number) {
     const existing = await this.prisma.application.findUnique({
-      where: { code: dto.code.toUpperCase() },
+      where: { name: dto.name },
     });
 
     if (existing) {
       throw new ConflictException(
-        `Application with code ${dto.code.toUpperCase()} already exists`,
+        `Application with name ${dto.name} already exists`,
       );
     }
 
     const application = await this.prisma.application.create({
-      data: {
-        ...dto,
-        code: dto.code.toUpperCase(),
-      },
+      data: { ...dto },
     });
 
     await this.auditService.record({
@@ -73,7 +62,6 @@ export class ApplicationsService {
       entityType: 'Application',
       entityId: application.id,
       newValue: {
-        code: application.code,
         name: application.name,
         description: application.description,
       },
@@ -82,27 +70,24 @@ export class ApplicationsService {
     return application;
   }
 
-  async update(id: string, dto: UpdateApplicationDto, userId?: string) {
+  async update(id: string, dto: UpdateApplicationDto, userId?: number) {
     const app = await this.prisma.application.findUnique({ where: { id } });
     if (!app) throw new NotFoundException('Application not found');
 
-    if (dto.code && dto.code.toUpperCase() !== app.code) {
+    if (dto.name && dto.name !== app.name) {
       const existing = await this.prisma.application.findUnique({
-        where: { code: dto.code.toUpperCase() },
+        where: { name: dto.name },
       });
       if (existing) {
         throw new ConflictException(
-          `Application with code ${dto.code.toUpperCase()} already exists`,
+          `Application with name ${dto.name} already exists`,
         );
       }
     }
 
     const updated = await this.prisma.application.update({
       where: { id },
-      data: {
-        ...dto,
-        code: dto.code ? dto.code.toUpperCase() : undefined,
-      },
+      data: { ...dto },
     });
 
     await this.auditService.record({
@@ -111,13 +96,11 @@ export class ApplicationsService {
       entityType: 'Application',
       entityId: id,
       oldValue: {
-        code: app.code,
         name: app.name,
         description: app.description,
         status: app.status,
       },
       newValue: {
-        code: updated.code,
         name: updated.name,
         description: updated.description,
         status: updated.status,
@@ -127,7 +110,7 @@ export class ApplicationsService {
     return updated;
   }
 
-  async toggleStatus(id: string, userId?: string) {
+  async toggleStatus(id: string, userId?: number) {
     const app = await this.prisma.application.findUnique({ where: { id } });
     if (!app) throw new NotFoundException('Application not found');
 
