@@ -1,10 +1,17 @@
 export type Status = "ACTIVE" | "INACTIVE";
 export type RecipientType = "TO" | "CC" | "BCC";
-export type AdminRole = "ADMIN" | "VIEWER";
+export type AdminRole = "ADMIN" | "HR";
+export type AppCode = "EMAIL_PORTAL" | "EMPLOYEE_MASTER";
+export type AppRole = "ADMIN" | "HR";
+
+export interface UserAppAccess {
+  appCode: AppCode;
+  role: AppRole;
+  isDefault: boolean;
+}
 
 export interface Application {
   id: string;
-  code: string;
   name: string;
   description?: string | null;
   status: Status;
@@ -12,22 +19,8 @@ export interface Application {
   updatedAt: string;
   _count?: {
     emailLists: number;
-    credentials: number;
   };
   emailLists?: EmailList[];
-  credentials?: ApplicationCredential[];
-}
-
-export interface ApplicationCredential {
-  id: string;
-  applicationId: string;
-  application?: Application;
-  apiKey?: string;
-  name: string;
-  description?: string | null;
-  status: Status;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface Department {
@@ -73,7 +66,6 @@ export interface EmailList {
   applicationId: string;
   application?: Application;
   code: string;
-  name: string;
   description?: string | null;
   status: Status;
   createdAt: string;
@@ -86,11 +78,7 @@ export interface EmailList {
 
 export interface AuditLog {
   id: string;
-  userId?: string | null;
-  user?: {
-    name: string;
-    email: string;
-  } | null;
+  userId?: number | null;
   action: string;
   entityType: string;
   entityId?: string | null;
@@ -101,15 +89,20 @@ export interface AuditLog {
 }
 
 export interface AdminUser {
-  id: string;
+  id: number;
   email: string;
   name: string;
   role: AdminRole;
+  status: Status;
+  apps: UserAppAccess[];
+  defaultApp: AppCode | null;
 }
 
 export interface LoginResponse {
-  token: string;
+  accessToken: string;
+  refreshToken: string;
   user: AdminUser;
+  expiresIn: number;
 }
 
 export interface DashboardStats {
@@ -140,16 +133,4 @@ export interface RecipientsResponse extends Paginated {
 
 export interface AuditLogsResponse extends Paginated {
   logs: AuditLog[];
-}
-
-export interface ResolvedList {
-  application: string;
-  list: string;
-  recipients: {
-    name: string;
-    email: string;
-    type: RecipientType;
-    role?: string | null;
-    priority: number;
-  }[];
 }

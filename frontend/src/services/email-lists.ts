@@ -5,10 +5,13 @@ import type {
   RecipientType,
 } from "@/types";
 
-export interface EmailListPayload {
+export interface CreateEmailListPayload {
   applicationId: string;
   code: string;
-  name: string;
+  description?: string;
+}
+
+export interface UpdateEmailListPayload {
   description?: string;
 }
 
@@ -27,9 +30,9 @@ export const emailListsService = {
       `/email-lists${applicationId ? `?applicationId=${applicationId}` : ""}`,
     ),
   get: (id: string) => api.get<EmailList>(`/email-lists/${id}`),
-  create: (payload: EmailListPayload) =>
+  create: (payload: CreateEmailListPayload) =>
     api.post<EmailList>("/email-lists", payload),
-  update: (id: string, payload: Partial<EmailListPayload>) =>
+  update: (id: string, payload: UpdateEmailListPayload) =>
     api.put<EmailList>(`/email-lists/${id}`, payload),
   toggleStatus: (id: string) =>
     api.patch<EmailList>(`/email-lists/${id}/toggle-status`),

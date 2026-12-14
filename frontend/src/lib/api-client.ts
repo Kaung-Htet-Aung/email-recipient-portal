@@ -1,5 +1,8 @@
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002";
+
+const ACCESS_KEY = "erp_access";
+const REFRESH_KEY = "erp_refresh";
+const USER_KEY = "erp_user";
 
 export class ApiError extends Error {
   statusCode: number;
@@ -9,16 +12,73 @@ export class ApiError extends Error {
   }
 }
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem("erp_token");
+function hasWindow(): boolean {
+  return typeof window !== "undefined";
+}
+
+export function getAccessToken(): string | null {
+  if (!hasWindow()) return null;
+  return window.localStorage.getItem(ACCESS_KEY);
+}
+
+export function getRefreshToken(): string | null {
+  if (!hasWindow()) return null;
+  return window.localStorage.getItem(REFRESH_KEY);
+}
+
+export function persistSession(data: {
+  accessToken: string;
+  refreshToken: string;
+  user: unknown;
+}): void {
+  if (!hasWindow()) return;
+  window.localStorage.setItem(ACCESS_KEY, data.accessToken);
+  window.localStorage.setItem(REFRESH_KEY, data.refreshToken);
+  window.localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+}
+
+export function clearSession(): void {
+  if (!hasWindow()) return;
+  window.localStorage.removeItem(ACCESS_KEY);
+  window.localStorage.removeItem(REFRESH_KEY);
+  window.localStorage.removeItem(USER_KEY);
+  window.localStorage.removeItem("erp_token");
+}
+
+async function tryRefresh(): Promise<boolean> {
+  const refresh = getRefreshToken();
+  if (!refresh) return false;
+  try {
+    const res = await fetch(`${API_URL}/api/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: refresh }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    persistSession(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function redirectToLogin(): void {
+  if (!hasWindow()) return;
+  clearSession();
+  if (window.location.pathname !== "/login") {
+    window.location.replace(
+      `/login?next=${encodeURIComponent(window.location.pathname)}`,
+    );
+  }
 }
 
 async function request<T>(
   path: string,
   options: RequestInit = {},
+  allowRetry = true,
 ): Promise<T> {
-  const token = getToken();
+  const token = getAccessToken();
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -34,14 +94,18 @@ async function request<T>(
     headers,
   });
 
-  if (res.status === 401 && typeof window !== "undefined") {
-    const hadToken = !!window.localStorage.getItem("erp_token");
-    window.localStorage.removeItem("erp_token");
-    window.localStorage.removeItem("erp_user");
-    if (hadToken && window.location.pathname !== "/login") {
-      const dest = `${window.location.origin}/login?next=${encodeURIComponent(window.location.pathname)}`;
-      window.location.replace(dest);
-    }
+  if (
+    res.status === 401 &&
+    allowRetry &&
+    !path.startsWith("/auth/login") &&
+    !path.startsWith("/auth/refresh") &&
+    (await tryRefresh())
+  ) {
+    return request<T>(path, options, false);
+  }
+
+  if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
+    redirectToLogin();
   }
 
   if (!res.ok) {

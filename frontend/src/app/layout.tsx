@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Email Recipient Portal",
-    template: "%s | Email Recipient Portal",
+    default: "Workflow",
+    template: "%s | Workflow",
   },
   description:
     "Centralized management and secure retrieval of email recipients for multiple applications.",

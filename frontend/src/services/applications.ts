@@ -2,7 +2,6 @@ import { api } from "@/lib/api-client";
 import type { Application } from "@/types";
 
 export interface ApplicationPayload {
-  code: string;
   name: string;
   description?: string;
 }

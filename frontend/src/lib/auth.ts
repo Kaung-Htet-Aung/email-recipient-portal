@@ -1,15 +1,15 @@
 "use client";
 
 import { create } from "zustand";
-import { api } from "@/lib/api-client";
+import { api, clearSession, getRefreshToken, persistSession } from "@/lib/api-client";
 import type { AdminUser, LoginResponse } from "@/types";
 
 interface AuthState {
   user: AdminUser | null;
   token: string | null;
   hydrated: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<AdminUser>;
+  logout: () => Promise<void>;
   hydrate: () => void;
 }
 
@@ -20,15 +20,23 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   hydrate: () => {
     if (typeof window === "undefined") return;
-    const token = window.localStorage.getItem("erp_token");
+    const token = window.localStorage.getItem("erp_access");
     const userRaw = window.localStorage.getItem("erp_user");
     let user: AdminUser | null = null;
     if (userRaw) {
       try {
-        user = JSON.parse(userRaw) as AdminUser;
+        const parsed = JSON.parse(userRaw) as AdminUser;
+        if (parsed && typeof parsed.id === "number" && Array.isArray(parsed.apps)) {
+          user = parsed;
+        }
       } catch {
         user = null;
       }
+    }
+    if (!token || !user) {
+      clearSession();
+      set({ token: null, user: null, hydrated: true });
+      return;
     }
     set({ token, user, hydrated: true });
   },
@@ -38,14 +46,19 @@ export const useAuthStore = create<AuthState>((set) => ({
       email,
       password,
     });
-    window.localStorage.setItem("erp_token", data.token);
-    window.localStorage.setItem("erp_user", JSON.stringify(data.user));
-    set({ token: data.token, user: data.user, hydrated: true });
+    persistSession(data);
+    set({ token: data.accessToken, user: data.user, hydrated: true });
+    return data.user;
   },
 
-  logout: () => {
-    window.localStorage.removeItem("erp_token");
-    window.localStorage.removeItem("erp_user");
-    set({ token: null, user: null });
+  logout: async () => {
+    const refreshToken = getRefreshToken();
+    if (refreshToken) {
+      await api
+        .post("/auth/logout", { refreshToken })
+        .catch(() => undefined);
+    }
+    clearSession();
+    set({ token: null, user: null, hydrated: true });
   },
 }));

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EMAIL_LIST_CODES } from "@/lib/email-list-codes";
 
 export const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -7,11 +8,6 @@ export const loginSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const applicationSchema = z.object({
-  code: z
-    .string()
-    .min(1, "Application code is required")
-    .regex(/^[A-Za-z0-9_-]+$/, "Only letters, numbers, underscores and hyphens")
-    .transform((v) => v.toUpperCase()),
   name: z.string().min(1, "Name is required"),
   description: z.string().optional(),
 });
@@ -34,19 +30,16 @@ export const recipientSchema = z.object({
     .min(1, "Employee code is required")
     .regex(/^[A-Za-z0-9-]+$/, "Only alphanumeric characters and hyphens"),
   name: z.string().min(1, "Name is required"),
-  email: z.string().email("Enter a valid email address"),
   departmentId: z.string().optional(),
 });
 export type RecipientInput = z.infer<typeof recipientSchema>;
 
 export const emailListSchema = z.object({
   applicationId: z.string().min(1, "Application is required"),
-  code: z
-    .string()
-    .min(1, "List code is required")
-    .regex(/^[A-Za-z0-9_-]+$/, "Only letters, numbers, underscores and hyphens")
-    .transform((v) => v.toUpperCase()),
-  name: z.string().min(1, "Name is required"),
+  code: z.enum(EMAIL_LIST_CODES, {
+    required_error: "List code is required",
+    invalid_type_error: "Select a valid list code",
+  }),
   description: z.string().optional(),
 });
 export type EmailListInput = z.infer<typeof emailListSchema>;

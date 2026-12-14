@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth";
+import { defaultHome } from "@/lib/apps";
 
 export default function HomePage() {
   const router = useRouter();
@@ -18,7 +19,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (hydrated) {
-      router.replace(user ? "/dashboard" : "/login");
+      router.replace(user ? defaultHome(user.apps, user.defaultApp) : "/login");
     }
   }, [hydrated, user, router]);
 

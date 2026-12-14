@@ -4,7 +4,6 @@ import type { EmailRecipient, RecipientsResponse } from "@/types";
 export interface RecipientPayload {
   employeeCode: string;
   name: string;
-  email: string;
   departmentId?: string;
 }
 
